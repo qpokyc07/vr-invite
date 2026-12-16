@@ -532,6 +532,25 @@ function shareUrl() {
 
 /* Короткие ссылки: Cloudflare Worker + KV. Если сервис недоступен — полная ссылка. */
 const SHORT_API = 'https://vr-invite-links.qpokyc07.workers.dev';
+const countedSigs = new Set();
+
+function inviteSignature() {
+  return JSON.stringify(Object.assign({}, state, { view: undefined, photo: undefined, bg: undefined }));
+}
+
+async function noteInvite() {
+  if (document.body && document.body.classList.contains('view')) return;
+  try {
+    const sig = inviteSignature();
+    if (countedSigs.has(sig)) return;
+    countedSigs.add(sig);
+    await fetch(SHORT_API + '/api/count', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: state.name }),
+    });
+  } catch (e) { }
+}
 
 async function shortUrl() {
   try {
@@ -543,7 +562,10 @@ async function shortUrl() {
     });
     if (r.ok) {
       const j = await r.json();
-      if (j && j.url) return { url: j.url, short: true };
+      if (j && j.url) {
+        noteInvite();
+        return { url: j.url, short: true };
+      }
     }
   } catch (e) { }
   return { url: shareUrl(), short: false };

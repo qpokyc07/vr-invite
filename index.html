@@ -71,7 +71,7 @@ button,input,select,textarea{font-family:inherit}
 .f label,.lbl-sm{display:block;font-size:11px;letter-spacing:.7px;color:#8ea4d8;margin-bottom:4px;text-transform:uppercase}
 .row2{display:flex;gap:8px}
 .row2>*{flex:1;min-width:0}
-input[type=text],input[type=number],input[type=date],input[type=time],select{
+input[type=text],input[type=number],input[type=date],input[type=time],input[type=password],select{
   width:100%;background:#070a16;border:1px solid rgba(0,234,255,.26);color:#eaf6ff;
   padding:8px 10px;border-radius:9px;font-family:var(--fb);font-size:14px;font-weight:600;outline:none;
   transition:.18s;box-shadow:inset 0 0 12px rgba(0,234,255,.05)
@@ -151,6 +151,26 @@ input[type=color]{
 .btn.sh.tg{border-color:rgba(40,160,230,.55);background:rgba(40,160,230,.1);color:#9edcff}
 .btn.sh.wa{border-color:rgba(37,211,102,.5);background:rgba(37,211,102,.1);color:#a8ffc9}
 .hint{font-size:10.5px;color:#6b80b4;margin-top:10px;line-height:1.5;font-family:var(--fm)}
+.colors-row{display:flex;gap:10px;margin-top:4px}
+.colors-row .cp{flex:1;display:flex;flex-direction:column;gap:5px;font-size:11px;color:#8ea4d8;text-transform:uppercase;letter-spacing:.7px}
+.colors-row input[type=color]{width:100%;height:42px;border-radius:10px;cursor:pointer}
+.report-row{margin-top:14px;text-align:center}
+.report-link{font-family:var(--fm);font-size:10.5px;letter-spacing:1px;color:#7d90c4;background:none;border:none;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;padding:5px 10px}
+.report-link:hover{color:var(--c1)}
+#reportModal{position:fixed;inset:0;z-index:260;background:rgba(3,4,10,.82);backdrop-filter:blur(8px);display:grid;place-items:center;padding:20px}
+#reportModal[hidden]{display:none}
+.rm-card{width:min(420px,94vw);max-height:80vh;overflow:auto;background:linear-gradient(160deg,rgba(16,21,44,.98),rgba(7,9,20,.99));border:1px solid rgba(0,234,255,.3);border-radius:18px;padding:20px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.rm-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.rm-title{font-family:var(--fd);font-weight:600;font-size:13px;letter-spacing:.6px;color:#fff}
+.rm-close{background:none;border:none;color:#8ea4d8;font-size:18px;cursor:pointer;line-height:1}
+.rm-close:hover{color:#fff}
+.rm-field label{display:block;font-size:11px;color:#8ea4d8;text-transform:uppercase;letter-spacing:.7px;margin-bottom:4px}
+.rm-err{color:#ff8a9a;font-size:12px;margin-top:8px;min-height:16px}
+.rm-total{font-family:var(--fb);font-size:12.5px;color:#9fb2e2;margin-bottom:10px}
+.rm-list{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.rm-item{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:8px;background:#070a16;border:1px solid rgba(120,150,255,.18);font-size:14px}
+.rm-item b{color:var(--c1);font-family:var(--fd)}
+.rm-empty{color:#6b80b4;font-size:12px;text-align:center;padding:10px}
 .hint-line{font-size:10.5px;color:#7d90c4;margin-top:5px;line-height:1.4;font-family:var(--fm)}
 .mini-btn{font-family:var(--fb);font-size:9.5px;letter-spacing:.5px;padding:5px 8px;margin-top:5px;border-radius:7px;
   cursor:pointer;border:1px solid rgba(120,150,255,.3);background:#070a16;color:#9fb2e2}
@@ -451,12 +471,8 @@ body.capturing .stage{justify-content:flex-start}
     <summary>Игрок</summary>
     <div class="f"><label for="inName">Имя именинника</label>
       <input id="inName" type="text" maxlength="18" spellcheck="false" autocomplete="off"></div>
-    <div class="row2" style="margin-top:8px">
-      <div class="f"><label for="inAge">Возраст</label>
-        <input id="inAge" type="number" min="1" max="99"></div>
-      <div class="f"><label for="inPhoto">Фото</label>
-        <input id="inPhoto" type="file" accept="image/*"></div>
-    </div>
+    <div class="f" style="margin-top:8px"><label for="inAge">Возраст</label>
+      <input id="inAge" type="number" min="1" max="99"></div>
     <div class="f" style="margin-top:8px">
       <label class="sw">Имя в родительном падеже<input type="checkbox" id="swGen" checked><span class="track"></span></label>
       <div class="hint-line" id="genHint">В заголовке: «…Арсения»</div>
@@ -486,19 +502,14 @@ body.capturing .stage{justify-content:flex-start}
   </details>
 
   <details class="grp" open>
-    <summary>Стиль и палитра</summary>
-    <div class="seg" id="styleSeg">
-      <label><input type="radio" name="st" value="cyber" checked><span>Кибер-VR</span></label>
-      <label><input type="radio" name="st" value="cinema"><span>Кинозал</span></label>
-      <label><input type="radio" name="st" value="post"><span>Открытка</span></label>
+    <summary>Цвета и формат</summary>
+    <div class="colors-row">
+      <label class="cp">Основной цвет
+        <input type="color" id="inC1" value="#00eaff" aria-label="Основной цвет"></label>
+      <label class="cp">Второй цвет
+        <input type="color" id="inC2" value="#ff2bd6" aria-label="Второй цвет"></label>
     </div>
-    <div class="th-wrap" id="themes" style="margin-top:9px"></div>
-    <div class="custom-colors">
-      <span>Свой цвет</span>
-      <span class="cc"><input type="color" id="inC1" value="#00eaff" aria-label="Основной цвет"></span>
-      <span class="cc"><input type="color" id="inC2" value="#ff2bd6" aria-label="Второй цвет"></span>
-      <button type="button" id="btnColorsAuto">АВТО</button>
-    </div>
+    <div class="hint-line">Выберите два любых цвета из палитры — они соберут оформление карточки.</div>
     <div class="seg wide" id="fmtSeg" style="margin-top:9px">
       <label><input type="radio" name="fm" value="9:16" checked><span>9:16 сторис</span></label>
       <label><input type="radio" name="fm" value="4:5"><span>4:5 пост</span></label>
@@ -560,8 +571,8 @@ body.capturing .stage{justify-content:flex-start}
   </div>
   <div class="hint" id="tgHint" hidden>PNG, GIF и видео уходят прямо в чат с ботом.
     Если файл не пришёл или нужен для печати — <button type="button" class="mini-btn" id="tgOpen">ОТКРЫТЬ В БРАУЗЕРЕ</button></div>
-  <div class="hint">PNG — 1080 px, видео — 1080p. Экспорт совпадает с превью: фон, портал и частицы рисуются
-    в canvas. Черновик сохраняется автоматически.</div>
+  <div class="hint">PNG — 1080 px, видео — 1080p. При открытии конструктора — стоковые значения.</div>
+  <div class="report-row"><button type="button" class="report-link" id="btnReport">ОТЧЁТ</button></div>
 </aside>
 
 <!-- ================= СЦЕНА ================= -->
@@ -580,7 +591,6 @@ body.capturing .stage{justify-content:flex-start}
         <div class="portal-slot">
           <div class="portal" id="portal">
             <div class="core">
-              <img class="avatar" id="avatar" alt="">
               <div class="avatar-ph" id="avatarPh">VR</div>
             </div>
           </div>
@@ -642,6 +652,26 @@ body.capturing .stage{justify-content:flex-start}
 </div>
 
 <div id="toasts"></div>
+
+<div id="reportModal" hidden>
+  <div class="rm-card">
+    <div class="rm-head">
+      <span class="rm-title">ОТЧЁТ ПО ПРИГЛАШЕНИЯМ</span>
+      <button type="button" class="rm-close" id="reportClose">✕</button>
+    </div>
+    <div id="reportLogin">
+      <div class="rm-field"><label for="reportPass">Пароль</label>
+        <input id="reportPass" type="password" inputmode="numeric" autocomplete="off"></div>
+      <button type="button" class="btn hot" id="reportLoginBtn" style="margin-top:10px">ПОКАЗАТЬ</button>
+      <div class="rm-err" id="reportErr"></div>
+    </div>
+    <div id="reportResult" hidden>
+      <div class="rm-total" id="reportTotal"></div>
+      <div class="rm-list" id="reportList"></div>
+      <button type="button" class="mini-btn" id="reportRefresh">ОБНОВИТЬ</button>
+    </div>
+  </div>
+</div>
 
 <script src="vendor/html2canvas.min.js"></script>
 <script src="vendor/qrcode.min.js"></script>

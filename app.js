@@ -61,9 +61,7 @@ const MONTHS = ['января', 'февраля', 'марта', 'апреля', 
 const WD = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
 
 /* --------------------------- состояние ---------------------------------- */
-const SKEY = 'vr-invite:draft:v2';
-const PKEY = 'vr-invite:photo:v2';
-const BKEY = 'vr-invite:bg:v2';
+const WORKER_API = 'https://vr-invite-links.qpokyc07.workers.dev';
 
 function defaultDate() {
   const d = new Date();
@@ -76,8 +74,8 @@ function defaultState() {
     name: 'Артём', age: 14,
     date: defaultDate(), time: '17:00',
     club: 0, cname: CLUBS[0].name, caddr: CLUBS[0].addr,
-    theme: 'neon', custom: null, fmt: '9:16', style: 'cyber',
-    av: 'init', genitive: true, photo: '',
+    theme: 'neon', custom: { c1: '#00eaff', c2: '#ff2bd6' }, fmt: '9:16', style: 'cyber',
+    av: 'init', genitive: true,
     preset: 'aurora', bg: '', glass: 55,
     fx: { mode: 'matrix', aurora: 1, grid: 1, scan: 1, vignette: 1, glitch: 1, portal: 1, boot: 1, sound: 0 }
   };
@@ -138,11 +136,9 @@ function toast(msg, err) {
 }
 
 function palette() {
-  if (state.custom && HEX.test(state.custom.c1) && HEX.test(state.custom.c2)) {
-    const c1 = state.custom.c1, c2 = state.custom.c2;
-    return { c1, c2, c3: mixHex(c1, c2, .55), bg: mixHex('#05060d', c1, .06), n: 'Свой' };
-  }
-  return PALETTES[state.theme] || PALETTES.neon;
+  const c = (state.custom && HEX.test(state.custom.c1) && HEX.test(state.custom.c2))
+    ? state.custom : { c1: '#00eaff', c2: '#ff2bd6' };
+  return { c1: c.c1, c2: c.c2, c3: mixHex(c.c1, c.c2, .55), bg: mixHex('#05060d', c.c1, .06), n: 'Свой' };
 }
 
 /* --------------------------- хеш / сохранение --------------------------- */
@@ -156,16 +152,15 @@ function normalize(raw) {
   s.club = clamp(parseInt(s.club, 10) || 0, 0, CLUBS.length - 1);
   s.cname = String(s.cname || CLUBS[s.club].name).slice(0, 28);
   s.caddr = String(s.caddr || CLUBS[s.club].addr).slice(0, 48);
-  s.theme = Object.prototype.hasOwnProperty.call(PALETTES, s.theme) ? s.theme : 'neon';
   s.fmt = Object.prototype.hasOwnProperty.call(FORMATS, s.fmt) ? s.fmt : '9:16';
-  s.style = ['cyber', 'cinema', 'post'].includes(s.style) ? s.style : 'cyber';
+  s.style = 'cyber';
   s.av = s.av === 'snow' ? 'snow' : 'init';
   s.genitive = s.genitive !== false;
   s.preset = ['aurora', 'cosmos', 'sunset', 'photo'].includes(s.preset) ? s.preset : 'aurora';
   s.bg = typeof s.bg === 'string' && s.bg.startsWith('data:image/') ? s.bg : '';
   s.glass = clamp(parseInt(s.glass, 10), 0, 100);
   if (isNaN(s.glass)) s.glass = 55;
-  s.photo = typeof s.photo === 'string' && s.photo.startsWith('data:image/') ? s.photo : '';
+  delete s.photo;
   const fx = Object.assign({}, d.fx, raw && raw.fx || {});
   s.fx = {
     mode: Object.prototype.hasOwnProperty.call(MODES, fx.mode) ? fx.mode : 'matrix',
@@ -180,31 +175,17 @@ function normalize(raw) {
   };
   if (raw && raw.custom && HEX.test(raw.custom.c1) && HEX.test(raw.custom.c2)) {
     s.custom = { c1: raw.custom.c1, c2: raw.custom.c2 };
-  } else s.custom = null;
+  } else if (raw && raw.theme && PALETTES[raw.theme]) {
+    s.custom = { c1: PALETTES[raw.theme].c1, c2: PALETTES[raw.theme].c2 };
+  } else {
+    s.custom = { c1: '#00eaff', c2: '#ff2bd6' };
+  }
   delete s.view;
   return s;
 }
 
-function loadSaved() {
-  try {
-    const txt = localStorage.getItem(SKEY);
-    if (!txt) return null;
-    const o = JSON.parse(txt);
-    return normalize(o);
-  } catch (e) { return null; }
-}
-function save() {
-  try {
-    const o = Object.assign({}, state);
-    delete o.photo;
-    delete o.bg;
-    localStorage.setItem(SKEY, JSON.stringify(o));
-    if (state.photo) localStorage.setItem(PKEY, state.photo);
-    else localStorage.removeItem(PKEY);
-    if (state.bg) localStorage.setItem(BKEY, state.bg);
-    else localStorage.removeItem(BKEY);
-  } catch (e) { /* quota */ }
-}
+function loadSaved() { return null; }
+function save() { }
 
 function readHash() {
   if (!location.hash.startsWith('#i=')) return null;
@@ -229,7 +210,7 @@ const ringCv = document.createElement('canvas');
 const portalEl = $('portal');
 const nameCv = $('nameCv');
 const nx = nameCv.getContext('2d');
-const avImg = $('avatar');
+const avImg = null;
 const avPh = $('avatarPh');
 
 /* --------------------------- сцена -------------------------------------- */
@@ -1040,10 +1021,7 @@ function tick() {
 
 /* --------------------------- рендер ------------------------------------- */
 function titleText() {
-  const wide = state.fmt === '16:9';
-  if (state.style === 'cinema') return wide ? 'ПРЕМЬЕРА' : 'ПРИГЛАШЕНИЕ НА ПРЕМЬЕРУ';
-  if (state.style === 'post') return wide ? 'СНОВИДЕНИЕ' : 'ПРИГЛАШЕНИЕ НА ДЕНЬ РОЖДЕНИЯ';
-  return wide ? 'ДЕНЬ РОЖДЕНИЯ' : 'ПРИГЛАШЕНИЕ НА ДЕНЬ РОЖДЕНИЯ';
+  return state.fmt === '16:9' ? 'ДЕНЬ РОЖДЕНИЯ' : 'ПРИГЛАШЕНИЕ НА ДЕНЬ РОЖДЕНИЯ';
 }
 
 function render() {
@@ -1053,20 +1031,17 @@ function render() {
   document.documentElement.style.setProperty('--c3', P.c3);
   document.documentElement.style.setProperty('--bg', P.bg);
 
-  card.dataset.s = state.style;
+  card.dataset.s = 'cyber';
   card.dataset.f = state.fmt;
 
   $('oTitle').textContent = titleText();
-  $('k1').textContent = state.style === 'cinema' ? 'ДАТА' : 'КОГДА';
-  $('k2').textContent = state.style === 'cinema' ? 'СЕАНС' : 'ВРЕМЯ';
-  $('k3').textContent = state.style === 'cinema' ? 'ТЕАТР' : 'ГДЕ';
-  $('oCountLbl').textContent = state.style === 'cinema' ? 'ДО НАЧАЛА ПОКАЗА' : 'ДО ПРАЗДНИКА';
-  $('oFootKey').textContent = state.style === 'cinema' ? 'ПОКАЖИ БИЛЕТ НА ВХОДЕ'
-    : state.style === 'post' ? 'СКАНИРУЙ, ЧТОБЫ ЗАПИСАТЬСЯ'
-      : state.fmt === '16:9' ? 'ВХОД ПО QR' : 'СКАНИРУЙ ДЛЯ ВХОДА';
+  $('k1').textContent = 'КОГДА';
+  $('k2').textContent = 'ВРЕМЯ';
+  $('k3').textContent = 'ГДЕ';
+  $('oCountLbl').textContent = 'ДО ПРАЗДНИКА';
+  $('oFootKey').textContent = state.fmt === '16:9' ? 'ВХОД ПО QR' : 'СКАНИРУЙ ДЛЯ ВХОДА';
   $('oFootSub').textContent = 'подтверди присутствие до старта';
-  $('oRec').textContent = state.style === 'cinema' ? '★ PREMIERE'
-    : state.style === 'post' ? '❄ SNOW PARTY' : '● REC';
+  $('oRec').textContent = '● REC';
   $('oBrandSub').textContent = 'VR CLUB • KEMEROVO';
   $('oDate').textContent = state.fmt === '16:9'
     ? fmtDate(state.date) + ' • ' + state.time
@@ -1085,11 +1060,9 @@ function render() {
   club.appendChild(small);
 
   const lvl = $('oLevel');
-  lvl.textContent = state.style === 'cinema'
-    ? ((state.fmt === '16:9' || state.fmt === '1:1') ? 'РЕЙТИНГ ' : 'ВОЗРАСТНОЙ РЕЙТИНГ ')
-    : state.style === 'post' ? 'ИСПОЛНЯЕТСЯ ' : 'УРОВЕНЬ ';
+  lvl.textContent = 'УРОВЕНЬ ';
   const b = document.createElement('b');
-  b.textContent = state.style === 'cinema' ? state.age + '+' : String(state.age);
+  b.textContent = String(state.age);
   lvl.appendChild(b);
 
   const ph = avPh;
@@ -1099,15 +1072,6 @@ function render() {
   } else {
     ph.textContent = initials(state.name);
     ph.classList.remove('snow');
-  }
-
-  const src = state.photo;
-  if (src) {
-    if (avImg.getAttribute('src') !== src) avImg.setAttribute('src', src);
-    avImg.classList.add('on');
-  } else {
-    avImg.classList.remove('on');
-    avImg.removeAttribute('src');
   }
 
   portalEl.style.display = state.fx.portal ? '' : 'none';
@@ -1128,8 +1092,6 @@ function render() {
   drawName(sceneT);
   drawScene(sceneT);
   syncControls();
-  writeHashNow();
-  scheduleSave();
 }
 
 function initials(name) {
@@ -1178,17 +1140,9 @@ function displayName() {
 }
 
 let saveTimer = null;
-function scheduleSave() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(save, 350);
-}
+function scheduleSave() { }
 let hashTimer = null;
-function writeHashNow() {
-  clearTimeout(hashTimer);
-  hashTimer = setTimeout(() => {
-    try { history.replaceState(null, '', buildHash(false)); } catch (e) { }
-  }, 300);
-}
+function writeHashNow() { }
 
 /* --------------------------- UI ----------------------------------------- */
 function buildControls() {
@@ -1216,30 +1170,6 @@ function buildControls() {
     clubs.appendChild(l);
   });
 
-  const th = $('themes');
-  th.innerHTML = '';
-  Object.keys(PALETTES).forEach(key => {
-    const p = PALETTES[key];
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'th';
-    b.dataset.th = key;
-    b.title = p.n;
-    b.setAttribute('aria-label', 'Палитра ' + p.n);
-    b.setAttribute('aria-pressed', state.custom ? 'false' : String(state.theme === key));
-    b.style.background = 'linear-gradient(92deg,' + p.c1 + ',' + p.c2 + ' 55%,' + p.c3 + ')';
-    if (state.custom) b.classList.add('dim');
-    b.addEventListener('click', () => {
-      state.theme = key;
-      state.custom = null;
-      $('inC1').value = p.c1;
-      $('inC2').value = p.c2;
-      collect();
-      render();
-    });
-    th.appendChild(b);
-  });
-
   const mode = $('inMode');
   mode.innerHTML = '';
   Object.keys(MODES).forEach(k => {
@@ -1250,13 +1180,6 @@ function buildControls() {
 
   $('inC1').addEventListener('input', onCustomColor);
   $('inC2').addEventListener('input', onCustomColor);
-  $('btnColorsAuto').addEventListener('click', () => {
-    state.custom = null;
-    const p = PALETTES[state.theme] || PALETTES.neon;
-    $('inC1').value = p.c1;
-    $('inC2').value = p.c2;
-    collect(); render();
-  });
 }
 
 function onCustomColor() {
@@ -1273,7 +1196,6 @@ function setRadio(name, value) {
 
 function syncControls() {
   setRadio('club', String(state.club));
-  setRadio('st', state.style);
   setRadio('fm', state.fmt);
   setRadio('av', state.av);
   setRadio('bgp', state.preset);
@@ -1290,15 +1212,9 @@ function syncControls() {
   $('swGlass').checked = state.glass > 0;
   $('inGlass').value = String(state.glass);
   $('bgFileWrap').classList.toggle('off', state.preset !== 'photo' && !state.bg);
-  document.querySelectorAll('.th').forEach(b => {
-    b.setAttribute('aria-pressed', String(!state.custom && b.dataset.th === state.theme));
-    b.classList.toggle('dim', !!state.custom);
-  });
-  if (!state.custom) {
-    const p = PALETTES[state.theme] || PALETTES.neon;
-    if (document.activeElement !== $('inC1')) $('inC1').value = p.c1;
-    if (document.activeElement !== $('inC2')) $('inC2').value = p.c2;
-  }
+  const c = state.custom || { c1: '#00eaff', c2: '#ff2bd6' };
+  if (document.activeElement !== $('inC1')) $('inC1').value = c.c1;
+  if (document.activeElement !== $('inC2')) $('inC2').value = c.c2;
 }
 
 function syncUI() {
@@ -1320,14 +1236,15 @@ function collect() {
   if (club) state.club = +club.value;
   state.cname = ($('inClubName').value || '').trim() || CLUBS[state.club].name;
   state.caddr = ($('inClubAddr').value || '').trim() || CLUBS[state.club].addr;
-  const st = document.querySelector('input[name="st"]:checked');
-  if (st) state.style = st.value;
+  state.style = 'cyber';
   const fm = document.querySelector('input[name="fm"]:checked');
   if (fm) state.fmt = fm.value;
   const av = document.querySelector('input[name="av"]:checked');
   if (av) state.av = av.value;
   const bgp = document.querySelector('input[name="bgp"]:checked');
   if (bgp) state.preset = bgp.value;
+  const c1 = $('inC1').value, c2 = $('inC2').value;
+  if (HEX.test(c1) && HEX.test(c2)) state.custom = { c1, c2 };
   state.genitive = $('swGen').checked;
   state.glass = $('swGlass').checked ? clamp(parseInt($('inGlass').value, 10) || 55, 5, 100) : 0;
   state.fx.mode = $('inMode').value;
@@ -1348,20 +1265,7 @@ function bootSequence() {
   const box = $('bootTxt');
   if (!box) return;
   if (!state.fx.boot) { box.textContent = ''; return; }
-  const cin = state.style === 'cinema', post = state.style === 'post';
-  const lines = cin ? [
-    '> PROJECTION SYSTEM...',
-    '> GUEST: ' + state.name.toUpperCase(),
-    '> RATING: ' + state.age + '+',
-    '> THEATRE: ' + CLUBS[state.club].label,
-    '> SEAT RESERVED ✓'
-  ] : post ? [
-    '> SNOW SYSTEM...',
-    '> GUEST: ' + state.name.toUpperCase(),
-    '> AGE: ' + state.age,
-    '> WEATHER: SNOW ✓',
-    '> INVITE READY ✓'
-  ] : [
+  const lines = [
     '> SYSTEM BOOT...',
     '> PLAYER: ' + state.name.toUpperCase(),
     '> LEVEL: ' + state.age,
@@ -1405,66 +1309,29 @@ function beep() {
   } catch (e) { }
 }
 
-/* --------------------------- фото --------------------------------------- */
-function handlePhoto(file) {
-  if (!file) { state.photo = ''; render(); return; }
-  const fr = new FileReader();
-  fr.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const max = 900;
-      const k = Math.min(1, max / Math.max(img.width, img.height));
-      const cv = document.createElement('canvas');
-      cv.width = Math.max(1, Math.round(img.width * k));
-      cv.height = Math.max(1, Math.round(img.height * k));
-      const g = cv.getContext('2d');
-      g.drawImage(img, 0, 0, cv.width, cv.height);
-      try { state.photo = cv.toDataURL('image/jpeg', .9); } catch (e) { state.photo = ''; }
-      render();
-    };
-    img.onerror = () => { state.photo = ''; render(); toast('Не удалось прочитать фото', true); };
-    img.src = fr.result;
-  };
-  fr.readAsDataURL(file);
-}
-
 /* --------------------------- инициализация ------------------------------ */
 function init() {
   const hashState = readHash();
-  const saved = loadSaved();
-  if (hashState) state = normalize(hashState);
-  else if (saved) state = saved;
+  const isView = !!(hashState && hashState.view);
+  if (isView) state = normalize(hashState);
   else state = defaultState();
 
-  if (!state.date) state.date = defaultDate();
-  if (saved && saved.photo && !state.photo) state.photo = saved.photo;
-  try {
-    const ph = localStorage.getItem(PKEY);
-    if (ph && !state.photo) state.photo = ph;
-    const b = localStorage.getItem(BKEY);
-    if (b && b.startsWith('data:image/')) state.bg = b;
-  } catch (e) { }
-
-  /* отладочные/сервисные параметры в адресной строке */
+  /* сервисные параметры в адресной строке (для отладки/ссылок) */
   const qp = new URLSearchParams(location.search);
   if (qp.has('fmt') && FORMATS[qp.get('fmt')]) state.fmt = qp.get('fmt');
-  if (qp.has('style') && ['cyber', 'cinema', 'post'].includes(qp.get('style'))) state.style = qp.get('style');
-  if (qp.has('theme') && PALETTES[qp.get('theme')]) { state.theme = qp.get('theme'); state.custom = null; }
   if (qp.has('mode') && MODES[qp.get('mode')]) state.fx.mode = qp.get('mode');
   if (qp.has('preset') && ['aurora', 'cosmos', 'sunset', 'photo'].includes(qp.get('preset'))) state.preset = qp.get('preset');
   if (qp.has('name')) state.name = qp.get('name').slice(0, 18);
-  if (qp.has('photo')) state.photo = qp.get('photo');
 
-  const isView = !!(hashState && hashState.view);
   if (isView) document.body.classList.add('view');
 
   buildControls();
   syncUI();
   render();
   resizeScene();
-  if (state.bg) setBgImage(state.bg);
   bootSequence();
   bindUI();
+  bindReport();
 
   const starts = [
     document.fonts.load('800 40px Unbounded'),
@@ -1516,19 +1383,6 @@ function bindUI() {
     $(id).addEventListener('input', onInput);
     $(id).addEventListener('change', onInput);
   });
-  document.querySelectorAll('input[name="st"]').forEach(r => r.addEventListener('change', () => {
-    const st = document.querySelector('input[name="st"]:checked');
-    if (!st) return;
-    state.style = st.value;
-    if (!state.custom) {
-      state.theme = STYLE_PALETTE[state.style] || 'neon';
-      const p = PALETTES[state.theme];
-      $('inC1').value = p.c1; $('inC2').value = p.c2;
-    }
-    state.fx.mode = state.style === 'cinema' ? 'sparks' : state.style === 'post' ? 'snow' : 'matrix';
-    $('inMode').value = state.fx.mode;
-    collect(); render(); bootSequence();
-  }));
   document.querySelectorAll('input[name="fm"]').forEach(r => r.addEventListener('change', () => {
     collect(); render();
     setTimeout(() => { resizeScene(); sizeQr(); }, 60);
@@ -1557,15 +1411,98 @@ function bindUI() {
     collect(); render();
     toast('Фон убран');
   });
-  $('inPhoto').addEventListener('change', e => handlePhoto(e.target.files && e.target.files[0]));
-  $('inPhoto').addEventListener('dragstart', e => e.preventDefault());
   $('btnReset').addEventListener('click', () => {
     state = defaultState();
-    $('inC1').value = PALETTES.neon.c1; $('inC2').value = PALETTES.neon.c2;
+    $('inC1').value = state.custom.c1;
+    $('inC2').value = state.custom.c2;
     setBgImage('');
+    state.bg = '';
+    $('inBg').value = '';
     syncUI(); render(); bootSequence(); resizeScene();
     toast('Настройки сброшены');
   });
+}
+
+/* --------------------------- отчёт -------------------------------------- */
+let reportPassword = '';
+async function loadReport(password) {
+  const r = await fetch(WORKER_API + '/api/report', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) {
+    throw new Error(j.error === 'auth' ? 'Неверный пароль' : (j.error || 'Ошибка отчёта'));
+  }
+  return j;
+}
+
+function renderReport(data) {
+  const total = $('reportTotal');
+  const list = $('reportList');
+  total.textContent = 'Всего создано приглашений: ' + data.total;
+  list.innerHTML = '';
+  if (!data.report || !data.report.length) {
+    const e = document.createElement('div');
+    e.className = 'rm-empty';
+    e.textContent = 'Пока нет данных';
+    list.appendChild(e);
+    return;
+  }
+  data.report.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'rm-item';
+    const nm = document.createElement('span');
+    nm.textContent = item.name;
+    const cnt = document.createElement('b');
+    cnt.textContent = String(item.count);
+    row.append(nm, cnt);
+    list.appendChild(row);
+  });
+}
+
+function bindReport() {
+  const modal = $('reportModal');
+  if (!modal) return;
+  const login = $('reportLogin');
+  const result = $('reportResult');
+  const pass = $('reportPass');
+  const err = $('reportErr');
+
+  const open = () => {
+    modal.hidden = false;
+    login.hidden = false;
+    result.hidden = true;
+    err.textContent = '';
+    pass.value = '';
+    setTimeout(() => pass.focus(), 50);
+  };
+  const close = () => { modal.hidden = true; };
+  const doLogin = async () => {
+    err.textContent = '';
+    const value = pass.value.trim();
+    if (!value) { err.textContent = 'Введите пароль'; return; }
+    try {
+      const data = await loadReport(value);
+      reportPassword = value;
+      renderReport(data);
+      login.hidden = true;
+      result.hidden = false;
+    } catch (e) {
+      err.textContent = e.message || 'Ошибка';
+    }
+  };
+  $('btnReport').addEventListener('click', open);
+  $('reportClose').addEventListener('click', close);
+  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  $('reportLoginBtn').addEventListener('click', doLogin);
+  pass.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  $('reportRefresh').addEventListener('click', async () => {
+    try { renderReport(await loadReport(reportPassword)); }
+    catch (e) { err.textContent = e.message || 'Ошибка'; login.hidden = false; result.hidden = true; }
+  });
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 }
 
 /* --------------------------- фоновое фото -------------------------------- */
